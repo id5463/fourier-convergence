@@ -1,0 +1,211 @@
+import Mathlib.Analysis.Fourier.AddCircle
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Complex
+
+/-!
+# The Dirichlet kernel on `AddCircle T`
+
+This file defines the Dirichlet kernel `dirichletKernel T N x` and the `N`-th Fourier partial
+sum `fourierPartialSum T f N x` for periodic functions on `AddCircle T = ℝ / ℤ • T`, and
+establishes:
+1. `integral_dirichletKernel`: `∫ t, dirichletKernel T N t ∂haarAddCircle = 1`.
+2. `dirichletKernel_neg` & `dirichletKernel_conj`: evenness and real-valuedness.
+3. `fourierPartialSum_eq_conv`: `fourierPartialSum T f N x = ∫ t, dirichletKernel T N t * f (x - t) ∂haarAddCircle`.
+4. `dirichletKernel_eq_sin_div_sin`: the closed-form trigonometric ratio
+   `sin ((2 * N + 1) * π * t / T) / sin (π * t / T)` away from `0`.
+-/
+
+open scoped BigOperators Real
+open Complex MeasureTheory AddCircle
+
+namespace FourierConvergence
+
+section
+
+variable {T : ℝ} [hT : Fact (0 < T)]
+
+/-- The `N`-th Dirichlet kernel on `AddCircle T`: `D_N(x) = ∑ n ∈ [-N, N], exp(2πi n x / T)`. -/
+noncomputable def dirichletKernel (T : ℝ) (N : ℕ) (x : AddCircle T) : ℂ :=
+  ∑ n ∈ Finset.Icc (-(N : ℤ)) N, fourier n x
+
+/-- The `N`-th symmetric Fourier partial sum of `f : AddCircle T → ℂ`. -/
+noncomputable def fourierPartialSum (T : ℝ) (f : AddCircle T → ℂ) (N : ℕ) (x : AddCircle T) : ℂ :=
+  ∑ n ∈ Finset.Icc (-(N : ℤ)) N, fourierCoeff f n * fourier n x
+
+@[simp]
+theorem dirichletKernel_zero (x : AddCircle T) : dirichletKernel T 0 x = 1 := by
+  simp [dirichletKernel]
+
+theorem dirichletKernel_at_zero (N : ℕ) : dirichletKernel T N 0 = (2 * N + 1 : ℂ) := by
+  simp only [dirichletKernel, map_zero]
+  have : ∀ n : ℤ, fourier (T := T) n 0 = 1 := by
+    intro n
+    simp [fourier]
+  simp_rw [this, Finset.sum_const, Int.card_Icc]
+  push_cast
+  ring
+
+theorem dirichletKernel_neg (N : ℕ) (x : AddCircle T) :
+    dirichletKernel T N (-x) = dirichletKernel T N x := by
+  unfold dirichletKernel
+  refine Finset.sum_bij (fun n _ => -n) ?_ ?_ ?_ ?_
+  · intro n hn
+    simp only [Finset.mem_Icc] at hn ⊢
+    omega
+  · intro a _ b _ h
+    omega
+  · intro b hb
+    refine ⟨-b, ?_, by simp⟩
+    simp only [Finset.mem_Icc] at hb ⊢
+    omega
+  · intro n _
+    simp [fourier_neg]
+
+theorem dirichletKernel_conj (N : ℕ) (x : AddCircle T) :
+    starRingEnd ℂ (dirichletKernel T N x) = dirichletKernel T N x := by
+  unfold dirichletKernel
+  rw [map_sum]
+  refine Finset.sum_bij (fun n _ => -n) ?_ ?_ ?_ ?_
+  · intro n hn
+    simp only [Finset.mem_Icc] at hn ⊢
+    omega
+  · intro a _ b _ h
+    omega
+  · intro b hb
+    refine ⟨-b, ?_, by simp⟩
+    simp only [Finset.mem_Icc] at hb ⊢
+    omega
+  · intro n _
+    rw [← fourier_neg]
+    simp [fourier_conj]
+
+theorem dirichletKernel_im_eq_zero (N : ℕ) (x : AddCircle T) :
+    (dirichletKernel T N x).im = 0 := by
+  rw [← Complex.conj_eq_iff_im]
+  exact dirichletKernel_conj N x
+
+theorem integral_fourier_eq (n : ℤ) :
+    ∫ t : AddCircle T, fourier n t ∂haarAddCircle = if n = 0 then 1 else 0 := by
+  split_ifs with hn
+  · subst hn
+    have h1 : (fourier (T := T) 0 : AddCircle T → ℂ) = fun _ => 1 := by
+      ext t; simp [fourier]
+    simp [h1]
+  · have h := integral_fourier (T := T) hn
+    simpa using h
+
+theorem integral_dirichletKernel (N : ℕ) :
+    ∫ t : AddCircle T, dirichletKernel T N t ∂haarAddCircle = 1 := by
+  unfold dirichletKernel
+  rw [integral_finset_sum]
+  · simp_rw [integral_fourier_eq]
+    rw [Finset.sum_ite_eq']
+    simp
+  · intro n _
+    exact (fourier n).continuous.integrable_of_hasCompactSupport (HasCompactSupport.of_compactSpace _)
+
+/-- **Convolution representation of Fourier partial sums**:
+`S_N f (x) = ∫ t, D_N(t) * f(x - t) ∂haarAddCircle`. -/
+theorem fourierPartialSum_eq_conv {f : AddCircle T → ℂ} (hf : Integrable f haarAddCircle)
+    (N : ℕ) (x : AddCircle T) :
+    fourierPartialSum T f N x =
+      ∫ t : AddCircle T, dirichletKernel T N t * f (x - t) ∂haarAddCircle := by
+  unfold fourierPartialSum dirichletKernel
+  simp_rw [Finset.sum_mul]
+  rw [integral_finset_sum]
+  · refine Finset.sum_congr rfl ?_
+    intro n _
+    have hcoeff : fourierCoeff f n * fourier n x =
+        ∫ u : AddCircle T, fourier n (x - u) * f u ∂haarAddCircle := by
+      rw [fourierCoeff_eq_integral, ← integral_mul_right]
+      refine integral_congr_ae (ae_of_all _ fun u => ?_)
+      simp [fourier_sub, fourier_neg, smul_eq_mul, mul_comm, mul_assoc, mul_left_comm]
+    rw [hcoeff]
+    have htrans : (∫ u : AddCircle T, fourier n (x - u) * f u ∂haarAddCircle) =
+        ∫ t : AddCircle T, fourier n t * f (x - t) ∂haarAddCircle := by
+      simpa [sub_sub_cancel] using
+        (integral_sub_left_eq_self (μ := haarAddCircle)
+          (fun u => fourier n (x - u) * f u) x)
+    exact htrans
+  · intro n _
+    have hbd : ∀ t, ‖fourier (T := T) n t * f (x - t)‖ = ‖f (x - t)‖ := by
+      intro t
+      rw [norm_mul, norm_fourier, one_mul]
+    refine Integrable.mono' (hf.comp_sub_left x) ?_ (ae_of_all _ fun t => (hbd t).le)
+    exact (fourier n).continuous.aestronglyMeasurable.mul
+      (hf.comp_sub_left x).aestronglyMeasurable
+
+/-- Closed-form geometric-series identity for the Dirichlet kernel on `ℝ`:
+for `sin (π * t / T) ≠ 0`, `D_N(t) = sin ((2N + 1) * π * t / T) / sin (π * t / T)`. -/
+theorem dirichletKernel_eq_sin_div_sin (N : ℕ) {t : ℝ}
+    (hsin : Real.sin (Real.pi * t / T) ≠ 0) :
+    dirichletKernel T N (t : AddCircle T) =
+      (Real.sin ((2 * (N : ℝ) + 1) * Real.pi * t / T) / Real.sin (Real.pi * t / T) : ℂ) := by
+  set θ : ℂ := ((Real.pi * t / T : ℝ) : ℂ)
+  have hT0 : (T : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hT.out.ne'
+  have hfourier : ∀ k : ℤ, fourier (T := T) k (t : AddCircle T) = Complex.exp (2 * I * (k : ℂ) * θ) := by
+    intro k
+    rw [fourier_coe_apply]
+    congr 1
+    simp only [θ]
+    push_cast
+    ring
+  have hsinC : Complex.sin θ ≠ 0 := by
+    rw [← Complex.ofReal_sin]
+    exact Complex.ofReal_ne_zero.mpr hsin
+  have hstep : (Complex.exp (I * θ) - Complex.exp (-I * θ)) *
+      dirichletKernel T N (t : AddCircle T) =
+      Complex.exp (I * (2 * (N : ℂ) + 1) * θ) - Complex.exp (-I * (2 * (N : ℂ) + 1) * θ) := by
+    unfold dirichletKernel
+    simp_rw [hfourier]
+    rw [Finset.mul_sum]
+    have hsum : ∀ n ∈ Finset.Icc (-(N : ℤ)) N,
+        (Complex.exp (I * θ) - Complex.exp (-I * θ)) * Complex.exp (2 * I * (n : ℂ) * θ) =
+        Complex.exp (I * (2 * (n : ℂ) + 1) * θ) - Complex.exp (I * (2 * (n : ℂ) - 1) * θ) := by
+      intro n _
+      rw [sub_mul, ← Complex.exp_add, ← Complex.exp_add]
+      congr 1 <;> congr 1 <;> ring
+    rw [Finset.sum_congr rfl hsum]
+    -- Telescoping sum over `Icc (-N) N`:
+    induction N with
+    | zero =>
+      simp
+      congr 1 <;> ring
+    | succ k ih =>
+      rw [show Finset.Icc (-(↑(k + 1) : ℤ)) ↑(k + 1) =
+          insert (-(↑(k + 1) : ℤ)) (insert (↑(k + 1) : ℤ) (Finset.Icc (-(k : ℤ)) k)) by
+        ext m; simp only [Finset.mem_insert, Finset.mem_Icc]; omega]
+      rw [Finset.sum_insert, Finset.sum_insert, ih]
+      · push_cast
+        have e1 : Complex.exp (I * (2 * (-(↑k + 1 : ℂ)) + 1) * θ) =
+            Complex.exp (I * (2 * (-(k : ℂ)) - 1) * θ) := by congr 1; ring
+        have e2 : Complex.exp (I * (2 * (↑k + 1 : ℂ) - 1) * θ) =
+            Complex.exp (I * (2 * (k : ℂ) + 1) * θ) := by congr 1; ring
+        have e3 : Complex.exp (I * (2 * (-(↑k + 1 : ℂ)) - 1) * θ) =
+            Complex.exp (-I * (2 * (↑k + 1 : ℂ) + 1) * θ) := by congr 1; ring
+        rw [e1, e2, e3]
+        ring
+      · simp only [Finset.mem_Icc]; omega
+      · simp only [Finset.mem_insert, Finset.mem_Icc]; omega
+  have hsin_exp : Complex.sin θ = (Complex.exp (I * θ) - Complex.exp (-I * θ)) / (2 * I) := by
+    rw [Complex.sin]
+    congr 1 <;> ring
+  have hsin_num : Complex.sin ((2 * (N : ℂ) + 1) * θ) =
+      (Complex.exp (I * (2 * (N : ℂ) + 1) * θ) - Complex.exp (-I * (2 * (N : ℂ) + 1) * θ)) / (2 * I) := by
+    rw [Complex.sin]
+    congr 1 <;> ring
+  have h2I : (2 * I : ℂ) ≠ 0 := by norm_num
+  have hdiv : dirichletKernel T N (t : AddCircle T) =
+      Complex.sin ((2 * (N : ℂ) + 1) * θ) / Complex.sin θ := by
+    rw [hsin_num, hsin_exp]
+    field_simp
+    linear_combination hstep
+  rw [hdiv]
+  simp only [θ, ← Complex.ofReal_sin, ← Complex.ofReal_div]
+  push_cast
+  congr 1
+  congr 1
+  ring
+
+end
+
+end FourierConvergence
