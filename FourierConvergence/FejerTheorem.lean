@@ -20,14 +20,16 @@ section
 
 variable {T : ℝ} [hT : Fact (0 < T)]
 
+omit hT in
 private lemma continuous_fejerKernel_coe (N : ℕ) :
     Continuous (fun t : AddCircle T => (fejerKernel T N t : ℂ)) := by
   rw [show (fun t : AddCircle T => (fejerKernel T N t : ℂ)) =
       fun t => (1 / (N : ℂ)) * ∑ k ∈ Finset.range N, dirichletKernel T k t by
     ext t; exact fejerKernel_coe N t]
-  exact continuous_const.mul (Finset.continuous_sum _ fun k _ =>
-    Finset.continuous_sum _ fun m _ => (fourier m).continuous)
+  exact continuous_const.mul (continuous_finsetSum _ fun k _ =>
+    continuous_finsetSum _ fun m _ => (fourier m).continuous)
 
+omit hT in
 private lemma continuous_fejerKernel (N : ℕ) :
     Continuous (fun t : AddCircle T => fejerKernel T N t) := by
   have h : (fun t : AddCircle T => fejerKernel T N t) =
@@ -43,7 +45,8 @@ theorem fejerSum_eq_conv {f : AddCircle T → ℂ} (hf : Integrable f haarAddCir
   rw [← integral_finsetSum]
   · rw [← integral_const_mul]
     refine integral_congr_ae (ae_of_all _ fun t => ?_)
-    rw [fejerKernel_coe, Finset.sum_mul, mul_assoc]
+    dsimp only
+    rw [fejerKernel_coe, mul_assoc, Finset.sum_mul]
   · intro k _
     have hbd : ∀ t, ‖dirichletKernel T k t * f (x - t)‖ ≤
         (2 * (k : ℝ) + 1) * ‖f (x - t)‖ := by
@@ -54,11 +57,14 @@ theorem fejerSum_eq_conv {f : AddCircle T → ℂ} (hf : Integrable f haarAddCir
       calc ‖∑ n ∈ Finset.Icc (-(k : ℤ)) k, fourier (T := T) n t‖
           ≤ ∑ n ∈ Finset.Icc (-(k : ℤ)) k, ‖fourier (T := T) n t‖ := norm_sum_le _ _
         _ = 2 * (k : ℝ) + 1 := by
-          simp only [norm_fourier_apply, Finset.sum_const, Int.card_Icc]
-          push_cast; ring
-    refine Integrable.mono' ((integrable_comp_sub_left_haarAddCircle hf x).const_mul (2 * (k : ℝ) + 1)) ?_
+          simp only [norm_fourier_apply, Finset.sum_const, Int.card_Icc, nsmul_eq_mul, mul_one]
+          have hcard : ((k : ℤ) + 1 - -(k : ℤ)).toNat = 2 * k + 1 := by omega
+          rw [hcard]
+          push_cast
+          ring
+    refine Integrable.mono' ((integrable_comp_sub_left_haarAddCircle hf x).norm.const_mul (2 * (k : ℝ) + 1)) ?_
       (ae_of_all _ hbd)
-    exact (Finset.continuous_sum _ fun m _ => (fourier m).continuous).aestronglyMeasurable.mul
+    exact (continuous_finsetSum _ fun m _ => (fourier m).continuous).aestronglyMeasurable.mul
       (integrable_comp_sub_left_haarAddCircle hf x).aestronglyMeasurable
 
 theorem fejerSum_sub_eq {f : AddCircle T → ℂ} (hf : Integrable f haarAddCircle)
@@ -75,7 +81,7 @@ theorem fejerSum_sub_eq {f : AddCircle T → ℂ} (hf : Integrable f haarAddCirc
   conv_lhs => rhs; rw [hint]
   rw [← integral_sub]
   · refine integral_congr_ae (ae_of_all _ fun t => by ring)
-  · exact (continuous_fejerKernel_coe N).integrable_mul_of_integrable (integrable_comp_sub_left_haarAddCircle hf x)
+  · exact continuous_mul_integrable (continuous_fejerKernel_coe N) (integrable_comp_sub_left_haarAddCircle hf x)
   · exact ((continuous_fejerKernel_coe N).integrable_of_hasCompactSupport
       (HasCompactSupport.of_compactSpace _)).mul_const (f x)
 
@@ -84,6 +90,7 @@ private lemma fejerKernel_le_of_not_mem_ball {N : ℕ} (hN : 0 < N) {δ : ℝ}
     (hδ_pos : 0 < δ) (hδ_lt : δ < T / 2) {t : AddCircle T}
     (ht : t ∉ Metric.ball (0 : AddCircle T) δ) :
     fejerKernel T N t ≤ 1 / ((N : ℝ) * Real.sin (Real.pi * δ / T) ^ 2) := by
+  have hTpos : 0 < T := hT.out
   rw [Metric.mem_ball, dist_zero_right] at ht
   push_neg at ht
   obtain ⟨b, hb, hbeq⟩ := AddCircle.eq_coe_Ioc (p := T) (t + ↑(T / 2))
@@ -92,43 +99,47 @@ private lemma fejerKernel_le_of_not_mem_ball {N : ℕ} (hN : 0 < N) {δ : ℝ}
     have : (s : AddCircle T) = ↑b - ↑(T / 2) := by simp [s]
     rw [this, hbeq, add_sub_cancel_right]
   have hs_mem : s ∈ Set.Ioc (-T / 2) (T / 2) := by
+    have hs_def : s = b - T / 2 := rfl
     simp only [Set.mem_Ioc] at hb ⊢
-    constructor <;> linarith
+    constructor <;> linarith [hb.1, hb.2, hs_def]
   have hnorm_le : ‖t‖ ≤ |s| := by
     rw [← hs_eq]
-    simpa [dist_zero_right] using (QuotientAddGroup.norm_mk_le_norm s)
+    have hq : ‖(s : AddCircle T)‖ ≤ ‖s‖ := QuotientAddGroup.norm_mk_le_norm
+    simpa [Real.norm_eq_abs] using hq
   have hs_abs_ge : δ ≤ |s| := le_trans ht hnorm_le
-  have hs_abs_le : |s| ≤ T / 2 := abs_le.mpr ⟨hs_mem.1.le, hs_mem.2⟩
+  have hs_abs_le : |s| ≤ T / 2 := abs_le.mpr ⟨by linarith [hs_mem.1], hs_mem.2⟩
   have hsin_pos : 0 < Real.sin (Real.pi * δ / T) := by
     apply Real.sin_pos_of_pos_of_lt_pi
-    · positivity [Real.pi_pos, hT.out]
+    · positivity
     · calc Real.pi * δ / T < Real.pi * (T / 2) / T := by gcongr
-        _ = Real.pi / 2 := by field_simp [hT.out.ne']
+        _ = Real.pi / 2 := by field_simp [hTpos.ne']
         _ < Real.pi := by linarith [Real.pi_pos]
   have hsin_mono : Real.sin (Real.pi * δ / T) ≤ Real.sin (Real.pi * |s| / T) := by
-    apply Real.sin_le_sin_of_nonneg_of_le_pi_div_two
-    · positivity [Real.pi_pos, hT.out]
-    · calc Real.pi * |s| / T ≤ Real.pi * (T / 2) / T := by gcongr
-        _ = Real.pi / 2 := by field_simp [hT.out.ne']
+    apply Real.strictMonoOn_sin.monotoneOn
+    · refine ⟨by linarith [Real.pi_pos, show 0 < Real.pi * δ / T by positivity], ?_⟩
+      calc Real.pi * δ / T ≤ Real.pi * (T / 2) / T := by gcongr
+        _ = Real.pi / 2 := by field_simp [hTpos.ne']
+    · refine ⟨by linarith [Real.pi_pos, show 0 ≤ Real.pi * |s| / T by positivity], ?_⟩
+      calc Real.pi * |s| / T ≤ Real.pi * (T / 2) / T := by gcongr
+        _ = Real.pi / 2 := by field_simp [hTpos.ne']
     · gcongr
   have hsin_abs : |Real.sin (Real.pi * s / T)| = Real.sin (Real.pi * |s| / T) := by
     rcases le_total 0 s with hs0 | hs0
     · rw [abs_of_nonneg hs0, abs_of_nonneg]
       apply Real.sin_nonneg_of_nonneg_of_le_pi
-      · positivity [Real.pi_pos, hT.out]
+      · positivity
       · calc Real.pi * s / T ≤ Real.pi * (T / 2) / T := by gcongr; exact hs_mem.2
-          _ = Real.pi / 2 := by field_simp [hT.out.ne']
+          _ = Real.pi / 2 := by field_simp [hTpos.ne']
           _ ≤ Real.pi := by linarith [Real.pi_pos]
-    · rw [abs_of_nonpos hs0, show Real.pi * (-s) / T = -(Real.pi * s / T) by ring,
-        Real.sin_neg, abs_neg, abs_of_nonpos]
-      rw [← Real.sin_nonneg_iff_sin_neg_nonpos]
-      -- Equivalently, -s ≥ 0 so sin (π * (-s) / T) ≥ 0:
+    · have hns0 : 0 ≤ -s := neg_nonneg.mpr hs0
+      have hns_le : -s ≤ T / 2 := by linarith [hs_mem.1]
+      rw [abs_of_nonpos hs0, show Real.pi * (-s) / T = -(Real.pi * s / T) by ring,
+        Real.sin_neg, abs_of_nonpos]
       have hns : 0 ≤ Real.sin (Real.pi * (-s) / T) := by
         apply Real.sin_nonneg_of_nonneg_of_le_pi
-        · positivity [Real.pi_pos, hT.out]
-        · calc Real.pi * (-s) / T ≤ Real.pi * (T / 2) / T := by
-              gcongr; linarith [hs_mem.1]
-            _ = Real.pi / 2 := by field_simp [hT.out.ne']
+        · positivity
+        · calc Real.pi * (-s) / T ≤ Real.pi * (T / 2) / T := by gcongr
+            _ = Real.pi / 2 := by field_simp [hTpos.ne']
             _ ≤ Real.pi := by linarith [Real.pi_pos]
       rw [show Real.pi * (-s) / T = -(Real.pi * s / T) by ring, Real.sin_neg] at hns
       linarith
@@ -153,12 +164,15 @@ private lemma fejer_bound_of_uniform {f : AddCircle T → ℂ} (hf : Integrable 
     (hN_gt : M / (Real.sin (Real.pi * δ / T) ^ 2 * (ε / 2)) < N)
     (hε : 0 < ε) :
     ‖fejerSum T f N x - f x‖ < ε := by
+  have hTpos : 0 < T := hT.out
   rw [fejerSum_sub_eq hf hN]
   set B : Set (AddCircle T) := Metric.ball (0 : AddCircle T) δ
   have hB_meas : MeasurableSet B := Metric.isOpen_ball.measurableSet
+  have h_diff_norm : Integrable (fun t : AddCircle T => ‖f (x - t) - f x‖) haarAddCircle :=
+    ((integrable_comp_sub_left_haarAddCircle hf x).sub (integrable_const (f x))).norm
   have h_int_norm : Integrable (fun t : AddCircle T => fejerKernel T N t * ‖f (x - t) - f x‖)
       haarAddCircle :=
-    ((continuous_fejerKernel N).integrable_mul_of_integrable (integrable_comp_sub_left_haarAddCircle hf x).norm)
+    continuous_mul_integrable (continuous_fejerKernel N) h_diff_norm
   have h_le : ‖∫ t : AddCircle T, (fejerKernel T N t : ℂ) * (f (x - t) - f x) ∂haarAddCircle‖ ≤
       ∫ t : AddCircle T, fejerKernel T N t * ‖f (x - t) - f x‖ ∂haarAddCircle := by
     calc ‖∫ t : AddCircle T, (fejerKernel T N t : ℂ) * (f (x - t) - f x) ∂haarAddCircle‖
@@ -166,6 +180,7 @@ private lemma fejer_bound_of_uniform {f : AddCircle T → ℂ} (hf : Integrable 
           norm_integral_le_integral_norm _
       _ = ∫ t : AddCircle T, fejerKernel T N t * ‖f (x - t) - f x‖ ∂haarAddCircle := by
           refine integral_congr_ae (ae_of_all _ fun t => ?_)
+          dsimp only
           rw [norm_mul, Complex.norm_real, Real.norm_of_nonneg (fejerKernel_nonneg N t)]
   have h_split : ∫ t : AddCircle T, fejerKernel T N t * ‖f (x - t) - f x‖ ∂haarAddCircle =
       (∫ t in B, fejerKernel T N t * ‖f (x - t) - f x‖ ∂haarAddCircle) +
@@ -193,20 +208,20 @@ private lemma fejer_bound_of_uniform {f : AddCircle T → ℂ} (hf : Integrable 
     calc ∫ t in Bᶜ, fejerKernel T N t * ‖f (x - t) - f x‖ ∂haarAddCircle
         ≤ ∫ t in Bᶜ, C * ‖f (x - t) - f x‖ ∂haarAddCircle := by
           refine setIntegral_mono_on h_int_norm.integrableOn ?_ hB_meas.compl fun t ht => ?_
-          · exact ((integrable_comp_sub_left_haarAddCircle hf x).norm.const_mul C).integrableOn
+          · exact (h_diff_norm.const_mul C).integrableOn
           · exact mul_le_mul_of_nonneg_right
               (fejerKernel_le_of_not_mem_ball hN hδ_pos hδ_lt ht) (norm_nonneg _)
       _ ≤ ∫ t : AddCircle T, C * ‖f (x - t) - f x‖ ∂haarAddCircle := by
-          refine setIntegral_le_integral ((integrable_comp_sub_left_haarAddCircle hf x).norm.const_mul C)
+          refine setIntegral_le_integral (h_diff_norm.const_mul C)
             (ae_of_all _ fun t => mul_nonneg hC_nonneg (norm_nonneg _))
       _ = C * ∫ t : AddCircle T, ‖f (x - t) - f x‖ ∂haarAddCircle :=
           integral_const_mul _ _
       _ ≤ C * M := mul_le_mul_of_nonneg_left hM hC_nonneg
   have hsin_pos : 0 < Real.sin (Real.pi * δ / T) := by
     apply Real.sin_pos_of_pos_of_lt_pi
-    · positivity [Real.pi_pos, hT.out]
+    · positivity
     · calc Real.pi * δ / T < Real.pi * (T / 2) / T := by gcongr
-        _ = Real.pi / 2 := by field_simp [hT.out.ne']
+        _ = Real.pi / 2 := by field_simp [hTpos.ne']
         _ < Real.pi := by linarith [Real.pi_pos]
   have hCM : C * M < ε / 2 := by
     have hden : 0 < Real.sin (Real.pi * δ / T) ^ 2 * (ε / 2) := by positivity
@@ -255,7 +270,7 @@ theorem fejer_tendstoUniformly (f : C(AddCircle T, ℂ)) :
     TendstoUniformly (fun N => fejerSum T f N) f atTop := by
   rw [Metric.tendstoUniformly_iff]
   intro ε hε
-  have huc : UniformContinuous f := f.continuous.uniformContinuous_of_compactSpace
+  have huc : UniformContinuous f := CompactSpace.uniformContinuous_of_continuous f.continuous
   obtain ⟨δ', hδ', hcont⟩ := Metric.uniformContinuous_iff.mp huc (ε / 2) (half_pos hε)
   set δ : ℝ := min (δ' / 2) (T / 4)
   have hδ_pos : 0 < δ := lt_min (half_pos hδ') (by linarith [hT.out])

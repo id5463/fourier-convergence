@@ -28,13 +28,14 @@ theorem tendsto_intervalIntegral_sin_mul {a b : ℝ} (hab : a ≤ b) {g : ℝ �
     Tendsto (fun w : ℝ => ∫ t in a..b, g t * (Real.sin (w * t) : ℂ)) atTop (nhds 0) := by
   let G : ℝ → ℂ := (Set.Ioc a b).indicator g
   have hG : Integrable G volume :=
-    (intervalIntegrable_iff_integrableOn_Ioc_of_le hab).mp hg |>.indicator measurableSet_Ioc
+    (integrable_indicator_iff measurableSet_Ioc).mpr
+      ((intervalIntegrable_iff_integrableOn_Ioc_of_le hab).mp hg)
   have hrl := Real.tendsto_integral_exp_smul_cocompact G
   have hpos : Tendsto (fun w : ℝ => w / (2 * Real.pi)) atTop (cocompact ℝ) :=
-    atTop_le_cocompact.comp' (tendsto_id.atTop_div_const (by positivity [Real.pi_pos]))
+    (tendsto_id.atTop_div_const (by positivity : 0 < 2 * Real.pi)).mono_right atTop_le_cocompact
   have hneg : Tendsto (fun w : ℝ => -w / (2 * Real.pi)) atTop (cocompact ℝ) :=
-    atBot_le_cocompact.comp'
-      (tendsto_neg_atTop_atBot.comp tendsto_id |>.atBot_div_const (by positivity [Real.pi_pos]))
+    (tendsto_neg_atTop_atBot.atBot_div_const (by positivity : 0 < 2 * Real.pi)).mono_right
+      atBot_le_cocompact
   have h1 := hrl.comp hneg
   have h2 := hrl.comp hpos
   have hdiff : Tendsto (fun w : ℝ =>
@@ -51,9 +52,8 @@ theorem tendsto_intervalIntegral_sin_mul {a b : ℝ} (hab : a ≤ b) {g : ℝ �
     rw [intervalIntegral.integral_of_le hab, ← integral_indicator measurableSet_Ioc]
     refine integral_congr_ae (ae_of_all _ fun t => ?_)
     by_cases ht : t ∈ Set.Ioc a b
-    · simp only [G, Set.indicator_of_mem ht, Real.fourierChar_apply, Circle.smul_eq_mul,
-        smul_eq_mul]
-      rw [mul_comm _ (g t)]
+    · simp only [G, Set.indicator_of_mem ht]
+      rw [Circle.smul_def, Real.fourierChar_apply, smul_eq_mul, mul_comm _ (g t)]
       congr 1
       congr 1
       push_cast
@@ -66,15 +66,19 @@ theorem tendsto_intervalIntegral_sin_mul {a b : ℝ} (hab : a ≤ b) {g : ℝ �
     have hpi : (Real.pi : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr Real.pi_ne_zero
     have he1 : Complex.exp (-2 * Real.pi * I * t * ((-w / (2 * Real.pi) : ℝ) : ℂ)) =
         Complex.exp (I * (w * t : ℝ)) := by
-      congr 1; push_cast; field_simp; ring
+      congr 1; push_cast; field_simp
     have he2 : Complex.exp (-2 * Real.pi * I * t * ((w / (2 * Real.pi) : ℝ) : ℂ)) =
-        Complex.exp (-I * (w * t : ℝ)) := by
-      congr 1; push_cast; field_simp; ring
+        Complex.exp (-(I * (w * t : ℝ))) := by
+      congr 1; push_cast; field_simp
     rw [← mul_sub, he1, he2, mul_div_assoc]
     congr 1
-    rw [← Complex.ofReal_sin, Complex.sin]
-    congr 1
-    congr 1 <;> ring
+    rw [Complex.ofReal_sin, Complex.sin]
+    have ha : -((w * t : ℝ) : ℂ) * I = -(I * ((w * t : ℝ) : ℂ)) := by ring
+    have hb : ((w * t : ℝ) : ℂ) * I = I * ((w * t : ℝ) : ℂ) := by ring
+    rw [ha, hb]
+    have hI2 : I ^ 2 = -1 := Complex.I_sq
+    field_simp
+    linear_combination (cexp (I * ((w * t : ℝ) : ℂ)) - cexp (-(I * ((w * t : ℝ) : ℂ)))) * hI2
   · have hb : Continuous (fun t : ℝ => Complex.exp (-2 * Real.pi * I * t * ((-w / (2 * Real.pi) : ℝ) : ℂ))) := by
       fun_prop
     exact hg.mul_continuousOn hb.continuousOn
@@ -91,20 +95,24 @@ def DiniAt (T : ℝ) (f : AddCircle T → ℂ) (x : AddCircle T) : Prop :=
 
 private lemma sin_ne_zero_of_mem_Ioo {t : ℝ} (ht1 : -T / 2 < t) (ht2 : t < T / 2) (ht0 : t ≠ 0) :
     Real.sin (Real.pi * t / T) ≠ 0 := by
+  have hTpos : 0 < T := hT.out
   rcases lt_or_gt_of_ne ht0 with hlt | hgt
-  · have hneg : Real.sin (Real.pi * (-t) / T) > 0 := by
+  · have hnt : 0 < -t := neg_pos.mpr hlt
+    have hneg : Real.sin (Real.pi * (-t) / T) > 0 := by
       apply Real.sin_pos_of_pos_of_lt_pi
-      · positivity [Real.pi_pos, hT.out]
-      · calc Real.pi * (-t) / T < Real.pi * (T / 2) / T := by gcongr; linarith
-          _ = Real.pi / 2 := by field_simp [hT.out.ne']
+      · positivity
+      · calc Real.pi * (-t) / T < Real.pi * (T / 2) / T := by
+              have : -t < T / 2 := by linarith
+              gcongr
+          _ = Real.pi / 2 := by field_simp [hTpos.ne']
           _ < Real.pi := by linarith [Real.pi_pos]
     rw [show Real.pi * t / T = -(Real.pi * (-t) / T) by ring, Real.sin_neg]
     linarith
   · have hpos : Real.sin (Real.pi * t / T) > 0 := by
       apply Real.sin_pos_of_pos_of_lt_pi
-      · positivity [Real.pi_pos, hT.out]
+      · positivity
       · calc Real.pi * t / T < Real.pi * (T / 2) / T := by gcongr
-          _ = Real.pi / 2 := by field_simp [hT.out.ne']
+          _ = Real.pi / 2 := by field_simp [hTpos.ne']
           _ < Real.pi := by linarith [Real.pi_pos]
     linarith
 
@@ -124,8 +132,8 @@ theorem dirichlet_tendsto_of_dini {f : AddCircle T → ℂ} (hf : Integrable f h
       rw [integral_mul_const, integral_dirichletKernel, one_mul]
     conv_lhs => rhs; rw [h1]
     have hdk_cont : Continuous (dirichletKernel T N) :=
-      Finset.continuous_sum _ fun m _ => (fourier m).continuous
-    rw [← integral_sub (hdk_cont.integrable_mul_of_integrable (integrable_comp_sub_left_haarAddCircle hf x))
+      continuous_finsetSum _ fun m _ => (fourier m).continuous
+    rw [← integral_sub (continuous_mul_integrable hdk_cont (integrable_comp_sub_left_haarAddCircle hf x))
       ((hdk_cont.integrable_of_hasCompactSupport (HasCompactSupport.of_compactSpace _)).mul_const (f x))]
     simp_rw [← mul_sub]
     set F : AddCircle T → ℂ := fun t => dirichletKernel T N t * (f (x - t) - f x)
@@ -133,11 +141,12 @@ theorem dirichlet_tendsto_of_dini {f : AddCircle T → ℂ} (hf : Integrable f h
         (1 / (T : ℂ)) * ∫ t in (-T / 2)..(T / 2), F (t : AddCircle T) := by
       have hfc := fourierCoeff_eq_intervalIntegral (T := T) F 0 (-T / 2)
       have h0 : fourierCoeff (T := T) F 0 = ∫ t : AddCircle T, F t ∂haarAddCircle := by
-        simp [fourierCoeff_eq_integral, fourier]
+        change ∫ t : AddCircle T, fourier (-0) t • F t ∂haarAddCircle = _
+        simp [fourier]
       rw [h0] at hfc
       rw [hfc]
-      simp only [neg_zero, fourier_zero, ContinuousMap.coe_one, Pi.one_apply, smul_eq_mul, one_mul,
-        one_div, real_smul, Complex.coe_smul]
+      simp only [neg_zero, fourier_zero, smul_eq_mul, one_mul, one_div, Complex.real_smul,
+        Complex.ofReal_inv]
       congr 2
       ring
     rw [hF_eq]
@@ -145,11 +154,11 @@ theorem dirichlet_tendsto_of_dini {f : AddCircle T → ℂ} (hf : Integrable f h
     refine intervalIntegral.integral_congr_ae ?_
     have hae0 : ∀ᵐ t : ℝ ∂volume, t ≠ 0 := by
       rw [ae_iff]
-      simp only [ne_eq, not_not, Set.setOf_eq_eq_singleton, volume_singleton]
+      simp
     have haeT : ∀ᵐ t : ℝ ∂volume, t ≠ T / 2 := by
       rw [ae_iff]
-      simp only [ne_eq, not_not, Set.setOf_eq_eq_singleton, volume_singleton]
-    filter_upwards [ae_restrict_of_ae hae0, ae_restrict_of_ae haeT] with t ht0 htT htmem
+      simp
+    filter_upwards [hae0, haeT] with t ht0 htT htmem
     have hle : -T / 2 ≤ T / 2 := by linarith [hT.out]
     rw [Set.uIoc_of_le hle] at htmem
     have hsin : Real.sin (Real.pi * t / T) ≠ 0 :=
@@ -159,7 +168,6 @@ theorem dirichlet_tendsto_of_dini {f : AddCircle T → ℂ} (hf : Integrable f h
     have hsinC : (Real.sin (Real.pi * t / T) : ℂ) ≠ 0 := Complex.ofReal_ne_zero.mpr hsin
     push_cast
     field_simp
-    ring
   have hrl := tendsto_intervalIntegral_sin_mul (by linarith [hT.out] : -T / 2 ≤ T / 2) hdini
   have hw : Tendsto (fun N : ℕ => (2 * (N : ℝ) + 1) * Real.pi / T) atTop atTop := by
     have h1 : Tendsto (fun N : ℕ => (2 * (N : ℝ) + 1)) atTop atTop :=
@@ -175,8 +183,7 @@ theorem dirichlet_tendsto_of_dini {f : AddCircle T → ℂ} (hf : Integrable f h
     refine hmul.congr (fun N => ?_)
     congr 1
     refine intervalIntegral.integral_congr (fun t _ => ?_)
-    congr 2
-    ring
+    rw [show (2 * (N : ℝ) + 1) * Real.pi / T * t = (2 * (N : ℝ) + 1) * Real.pi * t / T by ring]
   have hsub_tendsto : Tendsto (fun N : ℕ => fourierPartialSum T f N x - f x) atTop (nhds 0) :=
     hconv.congr (fun N => (hsub N).symm)
   simpa using hsub_tendsto.add_const (f x)
