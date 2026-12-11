@@ -40,7 +40,7 @@ theorem fejerSum_eq_conv {f : AddCircle T → ℂ} (hf : Integrable f haarAddCir
     fejerSum T f N x = ∫ t : AddCircle T, (fejerKernel T N t : ℂ) * f (x - t) ∂haarAddCircle := by
   unfold fejerSum
   simp_rw [fourierPartialSum_eq_conv hf]
-  rw [← integral_finset_sum]
+  rw [← integral_finsetSum]
   · rw [← integral_const_mul]
     refine integral_congr_ae (ae_of_all _ fun t => ?_)
     rw [fejerKernel_coe, Finset.sum_mul, mul_assoc]
@@ -54,7 +54,7 @@ theorem fejerSum_eq_conv {f : AddCircle T → ℂ} (hf : Integrable f haarAddCir
       calc ‖∑ n ∈ Finset.Icc (-(k : ℤ)) k, fourier (T := T) n t‖
           ≤ ∑ n ∈ Finset.Icc (-(k : ℤ)) k, ‖fourier (T := T) n t‖ := norm_sum_le _ _
         _ = 2 * (k : ℝ) + 1 := by
-          simp only [norm_fourier, Finset.sum_const, Int.card_Icc]
+          simp only [norm_fourier_apply, Finset.sum_const, Int.card_Icc]
           push_cast; ring
     refine Integrable.mono' ((hf.comp_sub_left x).const_mul (2 * (k : ℝ) + 1)) ?_
       (ae_of_all _ hbd)

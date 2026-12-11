@@ -28,7 +28,7 @@ noncomputable def fejerKernel (T : ℝ) (N : ℕ) (x : AddCircle T) : ℝ :=
   (1 / (N : ℝ)) * ∑ k ∈ Finset.range N, (dirichletKernel T k x).re
 
 /-- The `N`-th Fejér (Cesàro) mean of the Fourier series of `f`. -/
-noncomputable def fejerSum (T : ℝ) (f : AddCircle T → ℂ) (N : ℕ) (x : AddCircle T) : ℂ :=
+noncomputable def fejerSum (T : ℝ) [Fact (0 < T)] (f : AddCircle T → ℂ) (N : ℕ) (x : AddCircle T) : ℂ :=
   (1 / (N : ℂ)) * ∑ k ∈ Finset.range N, fourierPartialSum T f k x
 
 theorem fejerKernel_coe (N : ℕ) (x : AddCircle T) :
@@ -107,7 +107,7 @@ theorem fejerKernel_nonneg (N : ℕ) (x : AddCircle T) : 0 ≤ fejerKernel T N x
 theorem integral_fejerKernel {N : ℕ} (hN : 0 < N) :
     ∫ t : AddCircle T, fejerKernel T N t ∂haarAddCircle = 1 := by
   unfold fejerKernel
-  rw [integral_const_mul, integral_finset_sum]
+  rw [integral_const_mul, integral_finsetSum]
   · have hterm : ∀ k ∈ Finset.range N,
         ∫ t : AddCircle T, (dirichletKernel T k t).re ∂haarAddCircle = 1 := by
       intro k _
