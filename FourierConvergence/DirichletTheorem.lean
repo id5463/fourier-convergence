@@ -121,11 +121,11 @@ theorem dirichlet_tendsto_of_dini {f : AddCircle T → ℂ} (hf : Integrable f h
     intro N
     rw [fourierPartialSum_eq_conv hf]
     have h1 : f x = ∫ t : AddCircle T, dirichletKernel T N t * f x ∂haarAddCircle := by
-      rw [integral_mul_right, integral_dirichletKernel, one_mul]
+      rw [integral_mul_const, integral_dirichletKernel, one_mul]
     conv_lhs => rhs; rw [h1]
     have hdk_cont : Continuous (dirichletKernel T N) :=
       Finset.continuous_sum _ fun m _ => (fourier m).continuous
-    rw [← integral_sub (hdk_cont.integrable_mul_of_integrable (hf.comp_sub_left x))
+    rw [← integral_sub (hdk_cont.integrable_mul_of_integrable (integrable_comp_sub_left_haarAddCircle hf x))
       ((hdk_cont.integrable_of_hasCompactSupport (HasCompactSupport.of_compactSpace _)).mul_const (f x))]
     simp_rw [← mul_sub]
     set F : AddCircle T → ℂ := fun t => dirichletKernel T N t * (f (x - t) - f x)

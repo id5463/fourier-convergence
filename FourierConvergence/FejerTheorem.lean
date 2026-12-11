@@ -56,10 +56,10 @@ theorem fejerSum_eq_conv {f : AddCircle T → ℂ} (hf : Integrable f haarAddCir
         _ = 2 * (k : ℝ) + 1 := by
           simp only [norm_fourier_apply, Finset.sum_const, Int.card_Icc]
           push_cast; ring
-    refine Integrable.mono' ((hf.comp_sub_left x).const_mul (2 * (k : ℝ) + 1)) ?_
+    refine Integrable.mono' ((integrable_comp_sub_left_haarAddCircle hf x).const_mul (2 * (k : ℝ) + 1)) ?_
       (ae_of_all _ hbd)
     exact (Finset.continuous_sum _ fun m _ => (fourier m).continuous).aestronglyMeasurable.mul
-      (hf.comp_sub_left x).aestronglyMeasurable
+      (integrable_comp_sub_left_haarAddCircle hf x).aestronglyMeasurable
 
 theorem fejerSum_sub_eq {f : AddCircle T → ℂ} (hf : Integrable f haarAddCircle)
     {N : ℕ} (hN : 0 < N) (x : AddCircle T) :
@@ -67,7 +67,7 @@ theorem fejerSum_sub_eq {f : AddCircle T → ℂ} (hf : Integrable f haarAddCirc
       ∫ t : AddCircle T, (fejerKernel T N t : ℂ) * (f (x - t) - f x) ∂haarAddCircle := by
   rw [fejerSum_eq_conv hf]
   have hint : f x = ∫ t : AddCircle T, (fejerKernel T N t : ℂ) * f x ∂haarAddCircle := by
-    rw [integral_mul_right]
+    rw [integral_mul_const]
     have h1 : ∫ t : AddCircle T, (fejerKernel T N t : ℂ) ∂haarAddCircle = 1 := by
       have h := congrArg (Complex.ofReal) (integral_fejerKernel (T := T) hN)
       simpa [integral_complex_ofReal] using h
@@ -75,7 +75,7 @@ theorem fejerSum_sub_eq {f : AddCircle T → ℂ} (hf : Integrable f haarAddCirc
   conv_lhs => rhs; rw [hint]
   rw [← integral_sub]
   · refine integral_congr_ae (ae_of_all _ fun t => by ring)
-  · exact (continuous_fejerKernel_coe N).integrable_mul_of_integrable (hf.comp_sub_left x)
+  · exact (continuous_fejerKernel_coe N).integrable_mul_of_integrable (integrable_comp_sub_left_haarAddCircle hf x)
   · exact ((continuous_fejerKernel_coe N).integrable_of_hasCompactSupport
       (HasCompactSupport.of_compactSpace _)).mul_const (f x)
 
@@ -158,7 +158,7 @@ private lemma fejer_bound_of_uniform {f : AddCircle T → ℂ} (hf : Integrable 
   have hB_meas : MeasurableSet B := Metric.isOpen_ball.measurableSet
   have h_int_norm : Integrable (fun t : AddCircle T => fejerKernel T N t * ‖f (x - t) - f x‖)
       haarAddCircle :=
-    ((continuous_fejerKernel N).integrable_mul_of_integrable (hf.comp_sub_left x).norm)
+    ((continuous_fejerKernel N).integrable_mul_of_integrable (integrable_comp_sub_left_haarAddCircle hf x).norm)
   have h_le : ‖∫ t : AddCircle T, (fejerKernel T N t : ℂ) * (f (x - t) - f x) ∂haarAddCircle‖ ≤
       ∫ t : AddCircle T, fejerKernel T N t * ‖f (x - t) - f x‖ ∂haarAddCircle := by
     calc ‖∫ t : AddCircle T, (fejerKernel T N t : ℂ) * (f (x - t) - f x) ∂haarAddCircle‖
@@ -185,7 +185,7 @@ private lemma fejer_bound_of_uniform {f : AddCircle T → ℂ} (hf : Integrable 
               (HasCompactSupport.of_compactSpace _)
           · exact mul_nonneg (fejerKernel_nonneg N t) (by linarith)
       _ = (∫ t : AddCircle T, fejerKernel T N t ∂haarAddCircle) * (ε / 2) :=
-          integral_mul_right _ _
+          integral_mul_const _ _
       _ = ε / 2 := by rw [integral_fejerKernel hN, one_mul]
   set C : ℝ := 1 / ((N : ℝ) * Real.sin (Real.pi * δ / T) ^ 2)
   have hC_nonneg : 0 ≤ C := by positivity
@@ -193,11 +193,11 @@ private lemma fejer_bound_of_uniform {f : AddCircle T → ℂ} (hf : Integrable 
     calc ∫ t in Bᶜ, fejerKernel T N t * ‖f (x - t) - f x‖ ∂haarAddCircle
         ≤ ∫ t in Bᶜ, C * ‖f (x - t) - f x‖ ∂haarAddCircle := by
           refine setIntegral_mono_on h_int_norm.integrableOn ?_ hB_meas.compl fun t ht => ?_
-          · exact ((hf.comp_sub_left x).norm.const_mul C).integrableOn
+          · exact ((integrable_comp_sub_left_haarAddCircle hf x).norm.const_mul C).integrableOn
           · exact mul_le_mul_of_nonneg_right
               (fejerKernel_le_of_not_mem_ball hN hδ_pos hδ_lt ht) (norm_nonneg _)
       _ ≤ ∫ t : AddCircle T, C * ‖f (x - t) - f x‖ ∂haarAddCircle := by
-          refine setIntegral_le_integral ((hf.comp_sub_left x).norm.const_mul C)
+          refine setIntegral_le_integral ((integrable_comp_sub_left_haarAddCircle hf x).norm.const_mul C)
             (ae_of_all _ fun t => mul_nonneg hC_nonneg (norm_nonneg _))
       _ = C * ∫ t : AddCircle T, ‖f (x - t) - f x‖ ∂haarAddCircle :=
           integral_const_mul _ _
@@ -276,7 +276,7 @@ theorem fejer_tendstoUniformly (f : C(AddCircle T, ℂ)) :
     calc ∫ t : AddCircle T, ‖f (x - t) - f x‖ ∂haarAddCircle
         ≤ ∫ _ : AddCircle T, M ∂haarAddCircle := by
           refine integral_mono ?_ (integrable_const M) fun t => ?_
-          · exact (hf_int.comp_sub_left x).sub (integrable_const (f x)) |>.norm
+          · exact (integrable_comp_sub_left_haarAddCircle hf_int x).sub (integrable_const (f x)) |>.norm
           · calc ‖f (x - t) - f x‖
                 ≤ ‖f (x - t)‖ + ‖f x‖ := norm_sub_le _ _
               _ ≤ ‖f‖ + ‖f‖ := add_le_add (f.norm_coe_le_norm _) (f.norm_coe_le_norm _)

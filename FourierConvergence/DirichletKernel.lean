@@ -40,9 +40,8 @@ theorem dirichletKernel_at_zero (N : ℕ) : dirichletKernel T N 0 = (2 * N + 1 :
   simp only [dirichletKernel]
   have h0 : ∀ n : ℤ, fourier (T := T) n 0 = 1 := fun n => by simp [fourier]
   simp_rw [h0, Finset.sum_const, Int.card_Icc, nsmul_eq_mul, mul_one]
-  have hnn : (0 : ℤ) ≤ 1 + (N : ℤ) * 2 := by omega
-  rw [show (1 + (N : ℤ) - -(N : ℤ)) = 1 + (N : ℤ) * 2 by ring,
-    ← Int.cast_natCast, Int.toNat_of_nonneg hnn]
+  have hcard : ((N : ℤ) + 1 - -(N : ℤ)).toNat = 2 * N + 1 := by omega
+  rw [hcard]
   push_cast
   ring
 
@@ -63,7 +62,11 @@ theorem dirichletKernel_conj (N : ℕ) (x : AddCircle T) :
   · intro n hn; simp only [Finset.mem_Icc] at hn ⊢; omega
   · intro a _ b _ h; omega
   · intro b hb; refine ⟨-b, by simp only [Finset.mem_Icc] at hb ⊢; omega, by simp⟩
-  · intro n _; simp [fourier_conj]
+  · intro n _
+    simp only [fourier_apply, Circle.coe_inv_eq_conj]
+    -- `starRingEnd ℂ (fourier n x) = fourier (-n) x`:
+    rw [← Circle.coe_inv_eq_conj]
+    simp [← fourier_neg]
 
 theorem dirichletKernel_im_eq_zero (N : ℕ) (x : AddCircle T) :
     (dirichletKernel T N x).im = 0 := by
@@ -94,7 +97,8 @@ theorem integral_dirichletKernel (N : ℕ) :
     exact (fourier n).continuous.integrable_of_hasCompactSupport (HasCompactSupport.of_compactSpace _)
 
 theorem norm_fourier_apply (n : ℤ) (x : AddCircle T) : ‖fourier (T := T) n x‖ = 1 := by
-  simp [fourier]
+  rw [fourier_apply]
+  exact Circle.norm_coe _
 
 private theorem integral_neg_haarAddCircle (g : AddCircle T → ℂ) :
     ∫ t : AddCircle T, g (-t) ∂haarAddCircle = ∫ t : AddCircle T, g t ∂haarAddCircle := by
@@ -110,11 +114,17 @@ private theorem integral_neg_haarAddCircle (g : AddCircle T → ℂ) :
   rw [hlhs1] at h1
   rw [hlhs2] at h2
   rw [h1, h2]
-  simp only [neg_zero, fourier_zero, ContinuousMap.coe_one, Pi.one_apply, smul_eq_mul, one_mul,
-    zero_add, neg_add_cancel]
+  simp only [neg_zero, fourier_zero, smul_eq_mul, one_mul, zero_add, neg_add_cancel]
   congr 1
   have hneg := intervalIntegral.integral_comp_neg (fun t : ℝ => g (t : AddCircle T)) (a := -T) (b := 0)
-  simpa [AddCircle.coe_neg] using hneg.symm
+  simpa [AddCircle.coe_neg] using hneg
+
+theorem integrable_comp_sub_left_haarAddCircle {f : AddCircle T → ℂ}
+    (hf : Integrable f haarAddCircle) (x : AddCircle T) :
+    Integrable (fun t : AddCircle T => f (x - t)) haarAddCircle := by
+  haveI : haarAddCircle.IsNegInvariant :=
+    MeasureTheory.Measure.isNegInvariant_of_isAddHaarMeasure (μ := haarAddCircle (T := T))
+  exact hf.comp_sub_left x
 
 /-- **Convolution representation of Fourier partial sums**:
 `S_N f (x) = ∫ t, D_N(t) * f(x - t) ∂haarAddCircle`. -/
@@ -130,7 +140,7 @@ theorem fourierPartialSum_eq_conv {f : AddCircle T → ℂ} (hf : Integrable f h
     have hcoeff : fourierCoeff f n * fourier n x =
         ∫ u : AddCircle T, fourier n (x - u) * f u ∂haarAddCircle := by
       change (∫ u : AddCircle T, fourier (-n) u • f u ∂haarAddCircle) * fourier n x = _
-      rw [← integral_mul_right]
+      rw [← integral_mul_const]
       refine integral_congr_ae (ae_of_all _ fun u => ?_)
       simp [fourier_sub, fourier_neg, smul_eq_mul, mul_comm, mul_assoc, mul_left_comm]
     rw [hcoeff]
@@ -139,17 +149,17 @@ theorem fourierPartialSum_eq_conv {f : AddCircle T → ℂ} (hf : Integrable f h
       (integral_neg_haarAddCircle (fun u => fourier n (x - u) * f u)).symm
     have h2 : (∫ t : AddCircle T, fourier n (x - (-t)) * f (-t) ∂haarAddCircle) =
         ∫ t : AddCircle T, fourier n t * f (x - t) ∂haarAddCircle := by
-      have := integral_add_left_eq_self (μ := haarAddCircle)
+      have hadd := integral_add_left_eq_self (μ := haarAddCircle)
         (fun t => fourier n (x + t) * f (-t)) (-x)
-      simpa [sub_eq_add_neg, add_neg_cancel_left, neg_add_rev, add_comm] using this
+      simpa [sub_eq_add_neg, add_neg_cancel_left, neg_add_rev, add_comm] using hadd.symm
     exact h1.trans h2
   · intro n _
+    have hfsub := integrable_comp_sub_left_haarAddCircle hf x
     have hbd : ∀ t, ‖fourier (T := T) n t * f (x - t)‖ = ‖f (x - t)‖ := by
       intro t
       rw [norm_mul, norm_fourier_apply, one_mul]
-    refine Integrable.mono' (hf.comp_sub_left x) ?_ (ae_of_all _ fun t => (hbd t).le)
-    exact (fourier n).continuous.aestronglyMeasurable.mul
-      (hf.comp_sub_left x).aestronglyMeasurable
+    refine Integrable.mono' hfsub ?_ (ae_of_all _ fun t => (hbd t).le)
+    exact (fourier n).continuous.aestronglyMeasurable.mul hfsub.aestronglyMeasurable
 
 private theorem telescope_dirichlet (N : ℕ) (θ : ℂ) :
     ∑ n ∈ Finset.Icc (-(N : ℤ)) N,
@@ -158,7 +168,6 @@ private theorem telescope_dirichlet (N : ℕ) (θ : ℂ) :
   induction N with
   | zero =>
     simp
-    congr 1 <;> ring
   | succ k ih =>
     have hsplit : Finset.Icc (-(↑(k + 1) : ℤ)) ↑(k + 1) =
         insert (-(↑(k + 1) : ℤ)) (insert (↑(k + 1) : ℤ) (Finset.Icc (-(k : ℤ)) k)) := by
@@ -211,11 +220,21 @@ theorem dirichletKernel_eq_sin_div_sin (N : ℕ) {t : ℝ}
     rw [Finset.sum_congr rfl hsum, telescope_dirichlet]
   have hsin_exp : Complex.sin θ = (Complex.exp (I * θ) - Complex.exp (-I * θ)) / (2 * I) := by
     rw [Complex.sin]
-    congr 1 <;> ring
+    have h1 : -(θ * I) = -I * θ := by ring
+    have h2 : θ * I = I * θ := by ring
+    rw [h1, h2]
+    have hI2 : I ^ 2 = -1 := Complex.I_sq
+    field_simp
+    linear_combination (cexp (-I * θ) - cexp (I * θ)) * hI2
   have hsin_num : Complex.sin ((2 * (N : ℂ) + 1) * θ) =
       (Complex.exp (I * (2 * (N : ℂ) + 1) * θ) - Complex.exp (-I * (2 * (N : ℂ) + 1) * θ)) / (2 * I) := by
     rw [Complex.sin]
-    congr 1 <;> ring
+    have h1 : -((2 * (N : ℂ) + 1) * θ * I) = -I * (2 * (N : ℂ) + 1) * θ := by ring
+    have h2 : (2 * (N : ℂ) + 1) * θ * I = I * (2 * (N : ℂ) + 1) * θ := by ring
+    rw [h1, h2]
+    have hI2 : I ^ 2 = -1 := Complex.I_sq
+    field_simp
+    linear_combination (cexp (-I * (2 * ↑N + 1) * θ) - cexp (I * (2 * ↑N + 1) * θ)) * hI2
   have h2I : (2 * I : ℂ) ≠ 0 := by norm_num
   have hdiv : dirichletKernel T N (t : AddCircle T) =
       Complex.sin ((2 * (N : ℂ) + 1) * θ) / Complex.sin θ := by
